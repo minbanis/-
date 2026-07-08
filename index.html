@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>연립방정식 활용 마스터</title>
+    <!-- Tailwind CSS (디자인용) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (친근한 게임 느낌의 폰트) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        'jua': ['Jua', 'sans-serif'],
+                        'sans': ['Noto Sans KR', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; background-color: #f8fafc; }
+        h1, h2, h3, .font-jua { font-family: 'Jua', sans-serif; }
+        
+        .step-container {
+            transition: all 0.3s ease;
+        }
+        .step-locked {
+            opacity: 0.4;
+            pointer-events: none;
+            filter: grayscale(100%);
+        }
+        .step-active {
+            opacity: 1;
+            transform: scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            border: 2px solid #0ea5e9;
+        }
+        .step-completed {
+            opacity: 0.9;
+            border: 2px solid #22c55e;
+            background-color: #f0fdf4;
+        }
+        
+        /* 토스트 알림 애니메이션 */
+        @keyframes slideInUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-animate {
+            animation: slideInUp 0.3s ease-out forwards;
+        }
+
+        /* 캔버스 겹치기 (폭죽용) */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 pb-20">
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Header -->
+    <header class="bg-brand-500 text-white p-4 shadow-md sticky top-0 z-50">
+        <div class="max-w-3xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl tracking-wide">📐 연립방정식 활용 마스터</h1>
+            <div id="level-indicator" class="font-jua text-xl bg-white/20 px-4 py-1 rounded-full">Level 1 / 3</div>
+        </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto mt-8 px-4">
+        <!-- 문제 박스 -->
+        <div class="bg-white rounded-2xl p-6 shadow-lg mb-8 border-t-4 border-brand-500">
+            <h2 class="text-xl font-jua text-brand-600 mb-2 flex items-center gap-2">
+                <span>📝 오늘의 문제</span>
+            </h2>
+            <p id="problem-text" class="text-lg leading-relaxed font-medium text-slate-700"></p>
+        </div>
+
+        <div id="steps-wrapper" class="space-y-6">
+            <!-- 1단계: 미지수 정하기 -->
+            <div id="step-1" class="step-container bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-jua text-slate-700"><span class="inline-block bg-brand-100 text-brand-600 px-2 py-1 rounded mr-2 text-sm">1단계</span> 미지수 정하기</h3>
+                    <span id="step-1-status" class="text-2xl"></span>
+                </div>
+                <p class="text-sm text-slate-500 mb-4">문제에서 구하고자 하는 것을 <span class="font-bold italic text-brand-600">x</span>, <span class="font-bold italic text-brand-600">y</span>로 정해보세요.</p>
+                <div class="flex flex-col sm:flex-row gap-4 items-center">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-xl italic text-brand-500">x</span> = 
+                        <select id="s1-x" class="border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="">-- 선택하세요 --</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-xl italic text-brand-500">y</span> = 
+                        <select id="s1-y" class="border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 outline-none">
+                            <option value="">-- 선택하세요 --</option>
+                        </select>
+                    </div>
+                    <button onclick="checkStep1()" class="mt-2 sm:mt-0 bg-brand-500 hover:bg-brand-600 text-white font-bold py-2 px-6 rounded-lg transition-colors ml-auto shadow-md">확인</button>
+                </div>
+            </div>
+
+            <!-- 2단계: 연립방정식 세우기 -->
+            <div id="step-2" class="step-container step-locked bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-jua text-slate-700"><span class="inline-block bg-brand-100 text-brand-600 px-2 py-1 rounded mr-2 text-sm">2단계</span> 연립방정식 세우기</h3>
+                    <span id="step-2-status" class="text-2xl"></span>
+                </div>
+                <p class="text-sm text-slate-500 mb-4">문제의 조건을 식으로 나타내보세요. <span class="text-red-500 font-bold">(계수가 1인 경우 생략하지 말고 1을 입력하세요)</span></p>
+                
+                <div class="space-y-4 bg-slate-50 p-4 rounded-lg">
+                    <!-- 식 1 -->
+                    <div>
+                        <p id="s2-hint1" class="text-sm font-semibold text-slate-600 mb-2">조건 1:</p>
+                        <div class="flex items-center gap-2 text-lg">
+                            <input type="number" id="s2-e1-x" class="w-16 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                            <span class="font-bold italic text-brand-500">x</span>
+                            <span>+</span>
+                            <input type="number" id="s2-e1-y" class="w-16 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                            <span class="font-bold italic text-brand-500">y</span>
+                            <span>=</span>
+                            <input type="number" id="s2-e1-c" class="w-24 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                        </div>
+                    </div>
+                    <!-- 식 2 -->
+                    <div>
+                        <p id="s2-hint2" class="text-sm font-semibold text-slate-600 mb-2">조건 2:</p>
+                        <div class="flex items-center gap-2 text-lg">
+                            <input type="number" id="s2-e2-x" class="w-16 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                            <span class="font-bold italic text-brand-500">x</span>
+                            <span>+</span>
+                            <input type="number" id="s2-e2-y" class="w-16 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                            <span class="font-bold italic text-brand-500">y</span>
+                            <span>=</span>
+                            <input type="number" id="s2-e2-c" class="w-24 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none" placeholder="?">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-4">
+                    <button onclick="checkStep2()" class="bg-brand-500 hover:bg-brand-600 text-white font-bold py-2 px-6 rounded-lg transition-colors shadow-md">확인</button>
+                </div>
+            </div>
+
+            <!-- 3단계: 연립방정식 풀기 -->
+            <div id="step-3" class="step-container step-locked bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-jua text-slate-700"><span class="inline-block bg-brand-100 text-brand-600 px-2 py-1 rounded mr-2 text-sm">3단계</span> 연립방정식 해 구하기</h3>
+                    <span id="step-3-status" class="text-2xl"></span>
+                </div>
+                <p class="text-sm text-slate-500 mb-4">세운 연립방정식을 연습장에 풀고, <span class="font-bold italic text-brand-600">x</span>와 <span class="font-bold italic text-brand-600">y</span>의 값을 입력하세요.</p>
+                <div class="flex flex-col sm:flex-row gap-6 items-center justify-center bg-slate-50 p-6 rounded-lg">
+                    <div class="flex items-center gap-2 text-xl">
+                        <span class="font-bold italic text-brand-500">x</span> = 
+                        <input type="number" id="s3-x" class="w-24 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                    <div class="flex items-center gap-2 text-xl">
+                        <span class="font-bold italic text-brand-500">y</span> = 
+                        <input type="number" id="s3-y" class="w-24 text-center border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-brand-500 outline-none">
+                    </div>
+                </div>
+                <div class="flex justify-end mt-4">
+                    <button onclick="checkStep3()" class="bg-brand-500 hover:bg-brand-600 text-white font-bold py-2 px-6 rounded-lg transition-colors shadow-md">확인</button>
+                </div>
+            </div>
+
+            <!-- 4단계: 답 확인하기 -->
+            <div id="step-4" class="step-container step-locked bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-jua text-slate-700"><span class="inline-block bg-brand-100 text-brand-600 px-2 py-1 rounded mr-2 text-sm">4단계</span> 답 확인하기</h3>
+                    <span id="step-4-status" class="text-2xl"></span>
+                </div>
+                <p class="text-sm text-slate-500 mb-4">구한 해가 문제의 뜻에 맞는지 확인하고, 최종 정답을 적어주세요.</p>
+                <div class="bg-brand-50 p-6 rounded-lg border-2 border-brand-200 text-center text-lg">
+                    <span id="s4-t1" class="font-bold"></span> 
+                    <input type="number" id="s4-ans1" class="w-20 text-center border border-slate-300 rounded-lg p-1 mx-1 focus:ring-2 focus:ring-brand-500 outline-none font-bold text-brand-600"> 
+                    <span id="s4-u1"></span>, 
+                    <span id="s4-t2" class="font-bold ml-2"></span> 
+                    <input type="number" id="s4-ans2" class="w-20 text-center border border-slate-300 rounded-lg p-1 mx-1 focus:ring-2 focus:ring-brand-500 outline-none font-bold text-brand-600"> 
+                    <span id="s4-u2"></span>
+                </div>
+                <div class="flex justify-end mt-4">
+                    <button onclick="checkStep4()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-8 rounded-lg transition-colors shadow-md">최종 제출</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 다음 문제 버튼 (클리어 시 표시) -->
+        <div id="next-level-container" class="mt-8 text-center hidden">
+            <h2 class="text-2xl font-jua text-brand-600 mb-4">🎉 멋져요! 완벽하게 해결했어요!</h2>
+            <button onclick="nextLevel()" class="bg-gradient-to-r from-brand-500 to-blue-600 hover:from-brand-600 hover:to-blue-700 text-white font-jua text-xl py-3 px-10 rounded-full shadow-lg transform transition hover:scale-105">
+                다음 문제 도전하기 ➔
+            </button>
+        </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-2xl hidden z-50 font-medium">
+        메시지 내용
+    </div>
+
+    <script>
+        // 문제 데이터
+        const problems = [
+            {
+                text: "어느 농장에 닭과 돼지가 합하여 20마리 있습니다. 닭과 돼지의 다리 수의 합이 60개일 때, 닭과 돼지는 각각 몇 마리일까요?",
+                step1: {
+                    options: ["닭의 수", "돼지의 수", "전체 동물의 수", "닭의 다리 수", "돼지의 다리 수"],
+                    x_ans: "닭의 수",
+                    y_ans: "돼지의 수"
+                },
+                step2: {
+                    hint1: "닭과 돼지가 합하여 20마리",
+                    hint2: "다리 수의 합이 60개 (닭의 다리는 2개, 돼지의 다리는 4개)",
+                    eq1: [1, 1, 20],
+                    eq2: [2, 4, 60]
+                },
+                step3: { x: 10, y: 10 },
+                step4: { t1: "닭은", u1: "마리", ans1: 10, t2: "돼지는", u2: "마리", ans2: 10 }
+            },
+            {
+                text: "동네 문구점에서 볼펜 3자루와 연필 2자루를 사면 3400원이고, 볼펜 2자루와 연필 3자루를 사면 3100원입니다. 볼펜 1자루와 연필 1자루의 가격은 각각 얼마일까요?",
+                step1: {
+                    options: ["볼펜 1자루의 가격", "연필 1자루의 가격", "전체 가격", "볼펜의 개수", "연필의 개수"],
+                    x_ans: "볼펜 1자루의 가격",
+                    y_ans: "연필 1자루의 가격"
+                },
+                step2: {
+                    hint1: "볼펜 3자루와 연필 2자루는 3400원",
+                    hint2: "볼펜 2자루와 연필 3자루는 3100원",
+                    eq1: [3, 2, 3400],
+                    eq2: [2, 3, 3100]
+                },
+                step3: { x: 800, y: 500 },
+                step4: { t1: "볼펜은", u1: "원", ans1: 800, t2: "연필은", u2: "원", ans2: 500 }
+            },
+            {
+                text: "어느 전시회의 어른 입장료는 3000원, 학생 입장료는 1500원입니다. 오늘 하루 동안 총 40명이 입장하였고, 입장료 총액은 90000원이었습니다. 입장한 어른과 학생은 각각 몇 명일까요?",
+                step1: {
+                    options: ["어른의 수", "학생의 수", "입장료 총액", "어른 입장료", "학생 입장료"],
+                    x_ans: "어른의 수",
+                    y_ans: "학생의 수"
+                },
+                step2: {
+                    hint1: "입장한 사람은 총 40명",
+                    hint2: "입장료 총액은 90000원",
+                    eq1: [1, 1, 40],
+                    eq2: [3000, 1500, 90000]
+                },
+                step3: { x: 20, y: 20 },
+                step4: { t1: "어른은", u1: "명", ans1: 20, t2: "학생은", u2: "명", ans2: 20 }
+            }
+        ];
+
+        let currentLevel = 0;
+        let currentProblem = null;
+
+        // 게임 초기화 및 문제 로드
+        function initGame() {
+            if (currentLevel >= problems.length) {
+                document.getElementById('steps-wrapper').innerHTML = `
+                    <div class="text-center bg-white p-10 rounded-2xl shadow-lg border-2 border-brand-500">
+                        <h2 class="text-4xl font-jua text-brand-600 mb-4">🏆 모든 단계를 클리어했습니다!</h2>
+                        <p class="text-lg text-slate-600">연립방정식 활용 문제를 완벽하게 마스터하셨네요. 훌륭합니다!</p>
+                        <button onclick="location.reload()" class="mt-6 bg-brand-500 hover:bg-brand-600 text-white font-bold py-2 px-6 rounded-lg">처음부터 다시하기</button>
+                    </div>`;
+                document.getElementById('problem-text').parentElement.style.display = 'none';
+                document.getElementById('next-level-container').style.display = 'none';
+                fireConfetti();
+                return;
+            }
+
+            currentProblem = problems[currentLevel];
+            document.getElementById('level-indicator').innerText = `Level ${currentLevel + 1} / ${problems.length}`;
+            document.getElementById('problem-text').innerText = currentProblem.text;
+
+            // UI 초기화
+            resetUI();
+            
+            // 1단계 옵션 세팅
+            populateSelect('s1-x', currentProblem.step1.options);
+            populateSelect('s1-y', currentProblem.step1.options);
+
+            // 2단계 힌트 세팅
+            document.getElementById('s2-hint1').innerText = `조건 1: ${currentProblem.step2.hint1}`;
+            document.getElementById('s2-hint2').innerText = `조건 2: ${currentProblem.step2.hint2}`;
+
+            // 4단계 텍스트 세팅
+            document.getElementById('s4-t1').innerText = currentProblem.step4.t1;
+            document.getElementById('s4-u1').innerText = currentProblem.step4.u1;
+            document.getElementById('s4-t2').innerText = currentProblem.step4.t2;
+            document.getElementById('s4-u2').innerText = currentProblem.step4.u2;
+
+            activateStep(1);
+        }
+
+        function resetUI() {
+            // 모든 input 및 select 초기화
+            document.querySelectorAll('input, select').forEach(el => {
+                el.value = '';
+                el.disabled = false;
+            });
+            // 버튼 활성화
+            document.querySelectorAll('button').forEach(el => el.disabled = false);
+            // 상태 이모지 초기화
+            document.querySelectorAll('[id$="-status"]').forEach(el => el.innerText = '');
+            // 단계 상태 초기화
+            for(let i=1; i<=4; i++) {
+                const el = document.getElementById(`step-${i}`);
+                if(el) {
+                    el.className = 'step-container bg-white rounded-xl p-5 shadow-sm border border-slate-200 step-locked';
+                }
+            }
+            document.getElementById('next-level-container').classList.add('hidden');
+        }
+
+        function populateSelect(id, options) {
+            const select = document.getElementById(id);
+            select.innerHTML = '<option value="">-- 선택하세요 --</option>';
+            options.forEach(opt => {
+                select.innerHTML += `<option value="${opt}">${opt}</option>`;
+            });
+        }
+
+        function activateStep(stepNum) {
+            const stepEl = document.getElementById(`step-${stepNum}`);
+            stepEl.classList.remove('step-locked', 'step-completed');
+            stepEl.classList.add('step-active');
+            
+            // 스크롤 부드럽게 이동
+            setTimeout(() => {
+                stepEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        }
+
+        function completeStep(stepNum) {
+            const stepEl = document.getElementById(`step-${stepNum}`);
+            stepEl.classList.remove('step-active');
+            stepEl.classList.add('step-completed');
+            document.getElementById(`step-${stepNum}-status`).innerText = '✅';
+            
+            // 해당 단계 입력 요소들 비활성화
+            stepEl.querySelectorAll('input, select, button').forEach(el => {
+                if(el.tagName === 'BUTTON') el.style.display = 'none'; // 완료 후 버튼 숨기기
+                el.disabled = true;
+            });
+        }
+
+        // 토스트 메시지 시스템
+        function showToast(message, isSuccess = true) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.className = `fixed bottom-10 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-full shadow-2xl z-50 font-medium toast-animate ${isSuccess ? 'bg-green-600 text-white' : 'bg-red-500 text-white'}`;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 2500);
+        }
+
+        // --- 검증 로직 ---
+
+        function checkStep1() {
+            const x = document.getElementById('s1-x').value;
+            const y = document.getElementById('s1-y').value;
+
+            if (!x || !y) {
+                showToast("미지수를 모두 선택해주세요.", false);
+                return;
+            }
+
+            // x, y를 바꿔서 설정해도 정답으로 인정
+            const isCorrect = (x === currentProblem.step1.x_ans && y === currentProblem.step1.y_ans) ||
+                              (x === currentProblem.step1.y_ans && y === currentProblem.step1.x_ans);
+            
+            // 만약 유저가 x, y를 반대로 설정했다면 내부 데이터(정답)를 스왑하여 후속 단계도 맞게 처리
+            if (isCorrect && x !== currentProblem.step1.x_ans) {
+                // x와 y의 의미가 바뀌었으므로, 방정식 계수와 정답들도 스왑
+                let eq1 = currentProblem.step2.eq1;
+                let eq2 = currentProblem.step2.eq2;
+                currentProblem.step2.eq1 = [eq1[1], eq1[0], eq1[2]];
+                currentProblem.step2.eq2 = [eq2[1], eq2[0], eq2[2]];
+                
+                let tempAns = currentProblem.step3.x;
+                currentProblem.step3.x = currentProblem.step3.y;
+                currentProblem.step3.y = tempAns;
+
+                let tempT1 = currentProblem.step4.t1;
+                let tempU1 = currentProblem.step4.u1;
+                let tempAns1 = currentProblem.step4.ans1;
+                
+                currentProblem.step4.t1 = currentProblem.step4.t2;
+                currentProblem.step4.u1 = currentProblem.step4.u2;
+                currentProblem.step4.ans1 = currentProblem.step4.ans2;
+                
+                currentProblem.step4.t2 = tempT1;
+                currentProblem.step4.u2 = tempU1;
+                currentProblem.step4.ans2 = tempAns1;
+
+                // UI 업데이트
+                document.getElementById('s4-t1').innerText = currentProblem.step4.t1;
+                document.getElementById('s4-u1').innerText = currentProblem.step4.u1;
+                document.getElementById('s4-t2').innerText = currentProblem.step4.t2;
+                document.getElementById('s4-u2').innerText = currentProblem.step4.u2;
+            }
+
+            if (isCorrect) {
+                showToast("좋아요! 미지수를 잘 정했어요.");
+                completeStep(1);
+                activateStep(2);
+            } else {
+                showToast("다시 한번 생각해볼까요? 문제에서 무엇을 구하라고 했는지 확인해보세요.", false);
+            }
+        }
+
+        function checkStep2() {
+            const e1x = parseFloat(document.getElementById('s2-e1-x').value);
+            const e1y = parseFloat(document.getElementById('s2-e1-y').value);
+            const e1c = parseFloat(document.getElementById('s2-e1-c').value);
+            
+            const e2x = parseFloat(document.getElementById('s2-e2-x').value);
+            const e2y = parseFloat(document.getElementById('s2-e2-y').value);
+            const e2c = parseFloat(document.getElementById('s2-e2-c').value);
+
+            if (isNaN(e1x) || isNaN(e1y) || isNaN(e1c) || isNaN(e2x) || isNaN(e2y) || isNaN(e2c)) {
+                showToast("빈칸을 모두 채워주세요. 계수가 1인 경우 1을 꼭 입력해야 합니다.", false);
+                return;
+            }
+
+            const ansEq1 = currentProblem.step2.eq1;
+            const ansEq2 = currentProblem.step2.eq2;
+
+            // 식 1, 2 순서가 바뀌어도 인정
+            const match1 = (e1x === ansEq1[0] && e1y === ansEq1[1] && e1c === ansEq1[2]) &&
+                           (e2x === ansEq2[0] && e2y === ansEq2[1] && e2c === ansEq2[2]);
+            const match2 = (e1x === ansEq2[0] && e1y === ansEq2[1] && e1c === ansEq2[2]) &&
+                           (e2x === ansEq1[0] && e2y === ansEq1[1] && e2c === ansEq1[2]);
+
+            if (match1 || match2) {
+                showToast("훌륭해요! 방정식을 정확하게 세웠습니다.");
+                completeStep(2);
+                activateStep(3);
+            } else {
+                showToast("식이 조금 다릅니다. 조건의 숫자와 관계를 다시 확인해보세요.", false);
+            }
+        }
+
+        function checkStep3() {
+            const x = parseFloat(document.getElementById('s3-x').value);
+            const y = parseFloat(document.getElementById('s3-y').value);
+
+            if (isNaN(x) || isNaN(y)) {
+                showToast("x와 y의 값을 입력해주세요.", false);
+                return;
+            }
+
+            if (x === currentProblem.step3.x && y === currentProblem.step3.y) {
+                showToast("정답! 연립방정식을 잘 풀었습니다.");
+                completeStep(3);
+                activateStep(4);
+            } else {
+                showToast("계산에 실수가 있었나 봅니다. 연습장에 다시 차분히 풀어보세요.", false);
+            }
+        }
+
+        function checkStep4() {
+            const ans1 = parseFloat(document.getElementById('s4-ans1').value);
+            const ans2 = parseFloat(document.getElementById('s4-ans2').value);
+
+            if (isNaN(ans1) || isNaN(ans2)) {
+                showToast("최종 정답을 입력해주세요.", false);
+                return;
+            }
+
+            if (ans1 === currentProblem.step4.ans1 && ans2 === currentProblem.step4.ans2) {
+                completeStep(4);
+                showToast("완벽합니다! 문제를 완벽하게 해결했어요. 🎉");
+                document.getElementById('next-level-container').classList.remove('hidden');
+                
+                // 스크롤 맨 아래로
+                setTimeout(() => {
+                    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+                    fireConfetti();
+                }, 300);
+            } else {
+                showToast("마지막 과정입니다. 구한 x, y값을 문장에 알맞게 넣어보세요.", false);
+            }
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            initGame();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // --- 폭죽 효과 (Confetti) ---
+        function fireConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const pieces = [];
+            const colors = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
+
+            for (let i = 0; i < 100; i++) {
+                pieces.push({
+                    x: canvas.width / 2,
+                    y: canvas.height / 2 + 200,
+                    vx: (Math.random() - 0.5) * 20,
+                    vy: (Math.random() - 1) * 20 - 5,
+                    size: Math.random() * 10 + 5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rotation: Math.random() * 360,
+                    rs: (Math.random() - 0.5) * 10
+                });
+            }
+
+            let animationId;
+            function update() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let active = false;
+                
+                pieces.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.5; // 중력
+                    p.rotation += p.rs;
+
+                    if (p.y < canvas.height) {
+                        active = true;
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate(p.rotation * Math.PI / 180);
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+                        ctx.restore();
+                    }
+                });
+
+                if (active) {
+                    animationId = requestAnimationFrame(update);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            update();
+        }
+
+        // 창 크기 변경 시 캔버스 크기 조절
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // 게임 시작
+        window.onload = initGame;
+    </script>
+</body>
+</html>
